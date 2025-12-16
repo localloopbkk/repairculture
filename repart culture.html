@@ -1,0 +1,1906 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Repair Atlas — Pin Local Craftsmanship</title>
+  <meta name="description" content="A computation-forward repair-culture prototype: map real makers/repair shops/community nodes in Bangkok + Massachusetts, connect edges on selection, and compute coverage." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Mapbox GL JS -->
+  <link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg1:#f3a7b9;
+      --bg2:#c9a5ff;
+      --bg3:#f7d7df;
+      --ink:#0b0c10;
+      --muted:rgba(10,12,16,.62);
+      --glass: rgba(255,255,255,.18);
+      --glass2: rgba(255,255,255,.10);
+      --stroke: rgba(255,255,255,.30);
+      --shadow: 0 18px 50px rgba(16, 10, 22, .22);
+      --radius: 22px;
+      --radius2: 26px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color: rgba(10,12,16,.92);
+      overflow-x:hidden;
+      background:
+        radial-gradient(1100px 800px at 70% 58%, rgba(255,255,255,.25), transparent 60%),
+        radial-gradient(800px 650px at 35% 60%, rgba(255,255,255,.18), transparent 60%),
+        linear-gradient(180deg, var(--bg2) 0%, var(--bg1) 35%, var(--bg3) 100%);
+    }
+    .backdrop{
+      position:fixed; inset:0;
+      pointer-events:none;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1400' height='900' viewBox='0 0 1400 900'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='40%25' r='80%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='.20'/%3E%3Cstop offset='60%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M0 520 C180 470, 310 540, 470 520 C640 500, 740 420, 910 450 C1080 480, 1180 560, 1400 520 L1400 900 L0 900 Z' fill='%23000000' fill-opacity='.10'/%3E%3Cpath d='M0 575 C220 555, 340 610, 520 585 C730 555, 880 520, 1030 545 C1180 565, 1270 640, 1400 620 L1400 900 L0 900 Z' fill='%23000000' fill-opacity='.06'/%3E%3Ccircle cx='820' cy='650' r='180' fill='url(%23g)'/%3E%3C/svg%3E");
+      background-size: cover;
+      opacity:.9;
+      filter: blur(.2px);
+    }
+    .grain{
+      position:fixed; inset:0;
+      pointer-events:none;
+      background-image:
+        repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0, rgba(255,255,255,.03) 1px, rgba(0,0,0,.02) 2px, rgba(0,0,0,.02) 3px);
+      mix-blend-mode: soft-light;
+      opacity:.25;
+    }
+    .wrap{
+      min-height:100%;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding: 36px 18px 54px;
+      position:relative;
+    }
+    .stage{
+      width:min(1040px, 100%);
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 18px;
+      align-items:stretch;
+      position:relative;
+    }
+    .glass{
+      background: linear-gradient(180deg, var(--glass), var(--glass2));
+      border: 1px solid var(--stroke);
+      border-radius: var(--radius2);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .card{
+      padding: 18px 18px 16px;
+      position:relative;
+      overflow:hidden;
+    }
+    .card::before{
+      content:"";
+      position:absolute; inset:-2px;
+      background:
+        radial-gradient(600px 300px at 25% 15%, rgba(255,255,255,.35), transparent 55%),
+        radial-gradient(500px 340px at 75% 65%, rgba(255,255,255,.22), transparent 60%);
+      opacity:.7;
+      pointer-events:none;
+    }
+    .card > *{position:relative; z-index:1}
+
+    header.top{
+      grid-column: 1 / -1;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      padding: 10px 6px 6px;
+    }
+    .brand{display:flex; gap:10px; align-items:center; user-select:none;}
+    .mark{
+      width:34px; height:34px; border-radius: 12px;
+      background: linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,.10));
+      border: 1px solid rgba(255,255,255,.35);
+      box-shadow: 0 10px 22px rgba(0,0,0,.10);
+      position:relative;
+      overflow:hidden;
+    }
+    .mark:after{
+      content:"";
+      position:absolute; inset:-30%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.85), transparent 45%);
+      transform: rotate(20deg);
+      opacity:.8;
+    }
+    .brand h1{font-size: 14px; margin:0; letter-spacing:.2px; font-weight: 650;}
+    .brand small{
+      display:block;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing:.6px;
+      color: rgba(10,12,16,.62);
+      margin-top:2px;
+    }
+
+    .pill{
+      display:inline-flex; align-items:center; gap:8px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.35);
+      background: rgba(255,255,255,.12);
+      box-shadow: 0 12px 30px rgba(0,0,0,.12);
+      font-size: 12px;
+      color: rgba(10,12,16,.78);
+      cursor:pointer;
+      transition: transform .15s ease;
+      user-select:none;
+    }
+    .pill:hover{transform: translateY(-1px)}
+    .pill svg{opacity:.85}
+
+    .grid-left{
+      display:grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 14px;
+    }
+    .title-row{
+      display:flex;
+      justify-content:space-between;
+      align-items:flex-start;
+      gap: 10px;
+      padding-bottom: 6px;
+    }
+    .kicker{
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing:.9px;
+      color: rgba(10,12,16,.55);
+      text-transform: uppercase;
+    }
+    .h2{
+      font-size: 26px;
+      line-height: 1.08;
+      margin: 6px 0 0;
+      letter-spacing: -.6px;
+      font-weight: 700;
+    }
+    .sub{
+      margin: 10px 0 0;
+      color: rgba(10,12,16,.62);
+      font-size: 13px;
+      line-height: 1.45;
+      max-width: 52ch;
+    }
+    .badge{
+      display:inline-flex; align-items:center; gap:8px;
+      padding: 9px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.14);
+      border: 1px solid rgba(255,255,255,.35);
+      font-size: 12px;
+      color: rgba(10,12,16,.72);
+      white-space:nowrap;
+    }
+    .form{display:grid; gap: 10px; margin-top: 14px;}
+    .field{
+      display:flex;
+      align-items:center;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.35);
+      background: rgba(255,255,255,.14);
+      backdrop-filter: blur(10px);
+    }
+    .field input, .field select{
+      width:100%;
+      background: transparent;
+      border:0;
+      outline:none;
+      font-size: 13px;
+      color: rgba(10,12,16,.88);
+      font-family: inherit;
+    }
+    .field select{cursor:pointer}
+    .field .icon{
+      width: 26px; height: 26px;
+      border-radius: 999px;
+      display:grid; place-items:center;
+      background: rgba(255,255,255,.20);
+      border: 1px solid rgba(255,255,255,.30);
+      flex:0 0 auto;
+    }
+    .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top: 10px;}
+    .btn{
+      border: 1px solid rgba(255,255,255,.35);
+      background: rgba(10,12,16,.76);
+      color: rgba(255,255,255,.92);
+      padding: 11px 14px;
+      border-radius: 999px;
+      cursor:pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing:.2px;
+      display:inline-flex;
+      align-items:center;
+      gap:10px;
+      box-shadow: 0 18px 40px rgba(0,0,0,.18);
+      transition: transform .15s ease, background .15s ease;
+    }
+    .btn:hover{transform: translateY(-1px); background: rgba(10,12,16,.82)}
+    .btn.secondary{
+      background: rgba(255,255,255,.16);
+      color: rgba(10,12,16,.86);
+    }
+    .mini-note{
+      margin: 10px 2px 0;
+      font-size: 12px;
+      color: rgba(10,12,16,.55);
+      line-height: 1.45;
+    }
+
+    .map{
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,.30);
+      background: rgba(255,255,255,.11);
+      overflow:hidden;
+      position:relative;
+      min-height: 300px;
+    }
+    .map .topbar{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      padding: 12px 12px 10px;
+      gap: 10px;
+    }
+    .tabs{display:flex; gap:8px; flex-wrap:wrap;}
+    .tab{
+      padding: 8px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.30);
+      background: rgba(255,255,255,.12);
+      font-size: 12px;
+      color: rgba(10,12,16,.74);
+      cursor:pointer;
+      user-select:none;
+      transition: transform .15s ease, background .15s ease;
+    }
+    .tab:hover{transform: translateY(-1px)}
+    .tab.active{background: rgba(10,12,16,.78); color: rgba(255,255,255,.92);}
+
+    .map svg{width:100%; height: 280px; display:block;}
+    .pin{cursor:pointer; transition: transform .12s ease;}
+    .pin:hover{transform: translateY(-2px)}
+    .pin circle.outer{opacity:.92}
+    .pin circle.inner{opacity:.95}
+
+    .legend{
+      display:flex; gap:12px; flex-wrap:wrap;
+      padding: 10px 12px 12px;
+      color: rgba(10,12,16,.62);
+      font-size: 12px;
+    }
+    .dot{width:10px; height:10px; border-radius: 99px; display:inline-block; margin-right:7px; background: rgba(10,12,16,.72);}
+    .dot.light{background: rgba(255,255,255,.78); border:1px solid rgba(10,12,16,.15)}
+    .dot.mid{background: rgba(255,255,255,.45)}
+    .dot.maker{background: rgba(255,255,255,.85); border:1px solid rgba(10,12,16,.25)}
+    .dot.shop{background: rgba(10,12,16,.80)}
+    .dot.comm{background: rgba(255,255,255,.55); border:1px solid rgba(10,12,16,.20)}
+
+    .right{display:grid; grid-template-rows: 1fr auto; gap: 14px;}
+    .tall{padding: 16px 16px 14px; border-radius: var(--radius2); position:relative;}
+    .month{font-size: 40px; letter-spacing:-1.2px; margin: 2px 0 6px; font-weight: 740;}
+    .year{font-size: 28px; color: rgba(10,12,16,.40); font-weight: 650; margin:0; letter-spacing:-.8px;}
+    .metric{margin-top: 14px; display:grid; gap: 10px;}
+    .mrow{
+      display:flex;
+      justify-content:space-between;
+      align-items:baseline;
+      padding: 10px 12px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.30);
+      background: rgba(255,255,255,.10);
+    }
+    .mrow b{
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing:.7px;
+      color: rgba(10,12,16,.58);
+      text-transform: uppercase;
+    }
+    .mrow span{font-size: 18px; font-weight: 700; letter-spacing:-.3px; color: rgba(10,12,16,.86);}
+
+    .net{
+      margin-top: 12px;
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,.30);
+      background: rgba(255,255,255,.10);
+      overflow:hidden;
+    }
+    canvas{display:block; width:100%; height: 170px}
+
+    .ref{
+      padding: 16px;
+      border-radius: var(--radius2);
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      gap: 12px;
+      background: rgba(10,12,16,.82);
+      color: rgba(255,255,255,.92);
+      border: 1px solid rgba(255,255,255,.18);
+      box-shadow: 0 22px 55px rgba(0,0,0,.22);
+    }
+    .ref h3{margin:0; font-size: 18px; letter-spacing:-.3px;}
+    .ref p{margin: 6px 0 0; color: rgba(255,255,255,.72); font-size: 12px; line-height:1.45; max-width: 44ch;}
+    .ref .links{display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end;}
+    .chip{
+      padding: 10px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.22);
+      background: rgba(255,255,255,.10);
+      color: rgba(255,255,255,.88);
+      font-size: 12px;
+      cursor:pointer;
+      user-select:none;
+      transition: transform .15s ease;
+      white-space:nowrap;
+    }
+    .chip:hover{transform: translateY(-1px)}
+    .floating{
+      position:absolute;
+      right: -6px;
+      bottom: -14px;
+      transform: translate(-10px,-10px);
+      display:flex;
+      gap: 10px;
+      align-items:center;
+      padding: 10px 12px;
+      border-radius: 999px;
+      background: rgba(10,12,16,.80);
+      border: 1px solid rgba(255,255,255,.20);
+      color: rgba(255,255,255,.92);
+      font-size: 12px;
+      cursor:pointer;
+      box-shadow: 0 18px 40px rgba(0,0,0,.18);
+      user-select:none;
+    }
+
+    .modal{
+      position:fixed; inset:0;
+      display:none;
+      place-items:center;
+      padding: 18px;
+      background: rgba(10,12,16,.35);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      z-index: 80;
+    }
+    .modal.open{display:grid}
+    .sheet{
+      width:min(520px, 100%);
+      border-radius: 24px;
+      padding: 16px;
+      background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.12));
+      border: 1px solid rgba(255,255,255,.35);
+      box-shadow: 0 30px 80px rgba(0,0,0,.22);
+    }
+    .sheet h4{margin:0; font-size:16px; letter-spacing:-.2px}
+    .sheet .meta{margin: 8px 0 14px; color: rgba(10,12,16,.62); font-size: 12px; line-height:1.45; white-space: pre-line;}
+    .sheet .actions{display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end;}
+
+    .footer{
+      grid-column: 1 / -1;
+      padding: 10px 8px 0;
+      display:flex;
+      justify-content:space-between;
+      gap: 12px;
+      flex-wrap:wrap;
+      color: rgba(10,12,16,.55);
+      font-size: 12px;
+    }
+    .footer code{
+      font-family: var(--mono);
+      font-size: 11px;
+      background: rgba(255,255,255,.18);
+      border: 1px solid rgba(255,255,255,.25);
+      padding: 6px 8px;
+      border-radius: 999px;
+    }
+
+    /* --- Mapbox section --- */
+    #mbMap{
+      height: 470px;
+      border-radius: 18px;
+      overflow:hidden;
+      border: 1px solid rgba(255,255,255,.30);
+      background: rgba(255,255,255,.10);
+    }
+    .controlRow{
+      display:flex; gap:10px; flex-wrap:wrap; align-items:center;
+      margin-top: 10px;
+    }
+    .tiny{
+      font-size: 12px;
+      color: rgba(10,12,16,.62);
+    }
+    .tiny b{font-family: var(--mono); font-size: 11px; letter-spacing:.6px; text-transform: uppercase;}
+    .rangeWrap{
+      display:flex; gap:10px; align-items:center;
+      padding: 11px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.35);
+      background: rgba(255,255,255,.14);
+      min-width: 260px;
+    }
+    .rangeWrap input[type="range"]{width: 140px}
+    .rangeWrap .val{min-width: 54px; text-align:right; font-family: var(--mono); font-size: 11px; letter-spacing:.6px;}
+    .mapboxgl-popup-content{
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      border-radius: 16px;
+      box-shadow: 0 18px 40px rgba(0,0,0,.18);
+    }
+    .mapboxgl-popup-close-button{font-size: 18px}
+
+    @media (max-width: 880px){
+      .stage{grid-template-columns: 1fr}
+      .floating{position:static; transform:none; width:max-content; margin-top:10px}
+      canvas{height: 190px}
+      .map svg{height: 310px}
+      #mbMap{height: 520px}
+      .rangeWrap{min-width: 100%}
+      .rangeWrap input[type="range"]{width: 100%}
+    }
+  </style>
+</head>
+
+<body>
+  <div class="backdrop"></div>
+  <div class="grain"></div>
+
+  <div class="wrap">
+    <div class="stage">
+
+      <header class="top">
+        <div class="brand">
+          <div class="mark"></div>
+          <div>
+            <h1>Repair Atlas</h1>
+            <small>computational participation • care networks</small>
+          </div>
+        </div>
+
+        <div class="pill" id="exportBtn" title="Export pins to JSON">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3v10m0 0 4-4m-4 4-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          Export pins
+        </div>
+      </header>
+
+      <!-- LEFT -->
+      <section class="grid-left">
+        <div class="glass card">
+          <div class="title-row">
+            <div>
+              <div class="kicker">Repair culture initiative</div>
+              <div class="h2">Pin local craftsmanship, <br/>grow repair networks.</div>
+              <p class="sub">
+                A minimal, computation-forward interface to map makers, track repair capacity,
+                and translate everyday maintenance into civic infrastructure.
+              </p>
+            </div>
+            <div class="badge" title="Designed as a glassmorphism prototype">
+              <span style="font-family:var(--mono);letter-spacing:.6px">Parkerhood</span>
+              <span style="opacity:.6">/</span>
+              <span>Participatory Citizen Lab</span>
+            </div>
+          </div>
+
+          <div class="form" aria-label="Join / Pin form">
+            <div class="field">
+              <div class="icon" aria-hidden="true">✳︎</div>
+              <input id="who" type="text" placeholder="Your name / org (e.g., Parkerhood Lab)" autocomplete="name"/>
+            </div>
+
+            <div class="field">
+              <div class="icon" aria-hidden="true">@</div>
+              <input id="email" type="email" placeholder="Email for updates (optional)" autocomplete="email"/>
+            </div>
+
+            <div class="field">
+              <div class="icon" arMITia-hidden="true">⌂</div>
+              <input id="city" type="text" placeholder="City / district (e.g., Bangkok — Ratchathewi)" />
+            </div>
+
+            <div class="field">
+              <div class="icon" aria-hidden="true">⟡</div>
+              <select id="craft">
+                <option value="Electronics">Electronics repair</option>
+                <option value="Bicycle">Bicycle / mobility</option>
+                <option value="Textile">Textile / tailoring</option>
+                <option value="Wood">Wood / furniture</option>
+                <option value="Appliance">Appliance / HVAC</option>
+                <option value="Other">Other craft</option>
+              </select>
+            </div>
+
+            <div class="row">
+              <button class="btn" id="pinBtn">
+                Pin a craftsperson
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 21s7-4.5 7-11a7 7 0 1 0-14 0c0 6.5 7 11 7 11Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                  <path d="M12 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" stroke="currentColor" stroke-width="2"/>
+                </svg>
+              </button>
+
+              <button class="btn secondary" id="seedBtn" title="Add a few example pins">
+                Load sample pins
+              </button>
+            </div>
+
+            <div class="mini-note">
+              Computation lens: treat each pin as a node in a care graph (skills, tools, neighborhoods),
+              then measure access, resilience, and repair throughput over time.
+            </div>
+          </div>
+        </div>
+
+        <!-- SVG placeholder map (kept) -->
+        <div class="glass card map">
+          <div class="topbar">
+            <div class="tabs" role="tablist" aria-label="Filter pins">
+              <div class="tab active" data-filter="All" role="tab" aria-selected="true">All</div>
+              <div class="tab" data-filter="Electronics" role="tab">Electronics</div>
+              <div class="tab" data-filter="Bicycle" role="tab">Mobility</div>
+              <div class="tab" data-filter="Textile" role="tab">Textile</div>
+              <div class="tab" data-filter="Wood" role="tab">Wood</div>
+            </div>
+
+            <div class="badge" style="padding:8px 10px" title="Lightweight SVG map placeholder">
+              <span style="font-family:var(--mono)">MAP</span>
+              <span style="opacity:.6">•</span>
+              <span id="pinCount">0 pins</span>
+            </div>
+          </div>
+
+          <svg id="mapSvg" viewBox="0 0 960 360" preserveAspectRatio="none" aria-label="Pin map (placeholder)">
+            <defs>
+              <linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="rgba(255,255,255,.38)"/>
+                <stop offset="1" stop-color="rgba(255,255,255,.06)"/>
+              </linearGradient>
+              <radialGradient id="glow" cx="30%" cy="40%" r="70%">
+                <stop offset="0" stop-color="rgba(255,255,255,.45)"/>
+                <stop offset="1" stop-color="rgba(255,255,255,0)"/>
+              </radialGradient>
+            </defs>
+
+            <rect x="14" y="12" width="932" height="336" rx="22" fill="url(#m)" stroke="rgba(255,255,255,.26)"/>
+            <circle cx="740" cy="210" r="140" fill="url(#glow)" opacity=".85"/>
+            <path d="M90 280 C210 250, 290 215, 390 235 C510 260, 650 250, 860 205"
+                  stroke="rgba(10,12,16,.22)" stroke-width="2.2" fill="none" opacity=".55"/>
+            <path d="M120 120 C260 140, 340 180, 460 170 C600 160, 710 120, 840 110"
+                  stroke="rgba(10,12,16,.18)" stroke-width="2.0" fill="none" opacity=".45"/>
+            <path d="M180 70 C240 120, 300 170, 330 250"
+                  stroke="rgba(10,12,16,.16)" stroke-width="2.0" fill="none" opacity=".35"/>
+            <g id="pinsLayer"></g>
+          </svg>
+
+          <div class="legend">
+            <span><i class="dot"></i> high-trust makers</span>
+            <span><i class="dot mid"></i> community nodes</span>
+            <span><i class="dot light"></i> learning hubs</span>
+          </div>
+        </div>
+
+        <div class="glass card" style="padding:14px 16px">
+          <div class="kicker">How it works</div>
+          <div class="row" style="margin-top:10px">
+            <div class="badge"><span style="font-family:var(--mono)">1</span> Pin a craftsperson</div>
+            <div class="badge"><span style="font-family:var(--mono)">2</span> Tag skills + tools</div>
+            <div class="badge"><span style="font-family:var(--mono)">3</span> Compute access gaps</div>
+            <div class="badge"><span style="font-family:var(--mono)">4</span> Co-design repair routes</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT -->
+      <aside class="right">
+        <div class="glass tall">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px">
+            <div>
+              <div class="month">Repair culture</div>
+              <p class="year">Index 2025</p>
+            </div>
+            <div style="text-align:right">
+              <div class="kicker">Minimalism style</div>
+              <div class="kicker" style="margin-top:6px">Typography</div>
+            </div>
+          </div>
+
+          <div class="metric" aria-label="Metrics">
+            <div class="mrow"><b>Total pins</b><span id="mTotal">0</span></div>
+            <div class="mrow"><b>Active crafts</b><span id="mCrafts">0</span></div>
+            <div class="mrow"><b>Coverage score</b><span id="mScore">0.00</span></div>
+          </div>
+
+          <div class="net" aria-label="Care network sketch">
+            <canvas id="netCanvas"></canvas>
+          </div>
+
+          <div class="mini-note" id="aiHint">
+            This sketch is a metaphor. Use the Map visualization below to load real pins (OSM),
+            then compute coverage by radius + community definitions.
+          </div>
+
+          <div class="floating" id="openAbout">
+            Click here
+            <span style="opacity:.75">→</span>
+          </div>
+        </div>
+
+        <div class="ref">
+          <div>
+            <h3>References</h3>
+            <p>
+              Design justice + care ethics + circular economy. Keep the interface calm,
+              but make the data rigorous.
+            </p>
+          </div>
+          <div class="links">
+            <div class="chip" id="clearBtn">Clear pins</div>
+            <div class="chip" id="aboutBtn">Discover</div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="footer">
+        <div>Prototype UI for a repair-culture platform (single-file HTML).</div>
+        <div><code>localStorage</code> pins • <code>SVG</code> map • <code>Mapbox</code> real map</div>
+      </div>
+
+      <!-- ===================== NEW: MAP VISUALIZATION (REAL MAPBOX MAP) ===================== -->
+      <section class="glass card" id="mapVisualization" style="grid-column:1 / -1; padding:16px">
+        <div class="kicker">Map visualization</div>
+        <div class="mini-note" style="margin-top:6px">
+          Load ~200–300 real nodes from OpenStreetMap (makers / repair shops / community nodes) in <b>Bangkok</b> and <b>Massachusetts</b>,
+          then connect edges only when a node is selected (nearest or within 2–5 km). Data credits: OSM contributors (ODbL).
+        </div>
+
+        <div class="controlRow" aria-label="Map controls">
+          <div class="field" style="max-width: 360px; padding: 10px 12px">
+            <div class="icon" aria-hidden="true">🔑</div>
+            <input id="mbToken" type="password" placeholder="Paste Mapbox access token (stored in this browser)" />
+          </div>
+          <button class="btn" id="applyTokenBtn">Start Mapbox</button>
+
+          <div class="field" style="min-width: 240px; padding: 10px 12px">
+            <div class="icon" aria-hidden="true">⟡</div>
+            <select id="regionMode" title="Map region view">
+              <option value="Both">Both (TH + MA)</option>
+              <option value="Bangkok">Bangkok</option>
+              <option value="Massachusetts">Massachusetts</option>
+            </select>
+          </div>
+
+          <button class="btn secondary" id="loadRealBtn" title="Fetch from OpenStreetMap via Overpass">Load real pins (OSM)</button>
+          <button class="btn secondary" id="useCachedBtn" title="Use last cached OSM pull">Use cached</button>
+
+          <div class="field" style="min-width: 240px; padding: 10px 12px">
+            <div class="icon" aria-hidden="true">↔︎</div>
+            <select id="connectMode" title="How to connect maker → shop">
+              <option value="within">Connect within radius</option>
+              <option value="nearest">Connect to nearest</option>
+            </select>
+          </div>
+
+          <div class="rangeWrap" title="2–5 km repair access radius">
+            <b class="tiny">radius</b>
+            <input id="radiusKm" type="range" min="2" max="5" step="0.5" value="3" />
+            <span class="val" id="radiusLabel">3.0 km</span>
+          </div>
+
+          <div class="field" style="min-width: 300px; padding: 10px 12px">
+            <div class="icon" aria-hidden="true">AI</div>
+            <select id="communityMode" title="How the system defines community (AI-tunable heuristics)">
+              <option value="district">Administrative districts (approx grid)</option>
+              <option value="walk">Walkability radius (DBSCAN)</option>
+              <option value="specialize">Repair specialization clusters</option>
+              <option value="social">Social signals (events/tools, synthetic)</option>
+            </select>
+          </div>
+
+          <div class="badge" style="padding:8px 10px">
+            <span style="font-family:var(--mono)">REAL</span>
+            <span style="opacity:.6">•</span>
+            <span id="realCounts">0 nodes</span>
+          </div>
+        </div>
+
+        <div class="mini-note" id="aiTuneText">
+          AI tuning (definition of “community”): by administrative districts (Bangkok districts / MA counties) — approximated as grid cells,
+          by walkability radius (2–5 km), by repair specialization (electronics vs textile clusters), or by social signals (events/shared tools).
+        </div>
+
+        <div style="margin-top:12px">
+          <div id="mbMap" aria-label="Mapbox map (real map)"></div>
+        </div>
+
+        <div class="legend" style="padding: 10px 2px 0">
+          <span><i class="dot maker"></i> maker / craft node</span>
+          <span><i class="dot shop"></i> repair shop</span>
+          <span><i class="dot comm"></i> community node</span>
+          <span class="tiny">Tip: click a node to draw edges (selected only) and update coverage score.</span>
+        </div>
+      </section>
+      <!-- ================================================================================ -->
+
+    </div>
+  </div>
+
+  <!-- MODAL -->
+  <div class="modal" id="modal">
+    <div class="sheet">
+      <h4 id="modalTitle">Repair Atlas</h4>
+      <div class="meta" id="modalBody"></div>
+      <div class="actions">
+        <button class="btn secondary" id="closeModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- libs -->
+  <script src="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+
+  <script>
+    // ===========================
+    // PART A — ORIGINAL LOCAL SVG PINS (kept)
+    // ===========================
+    const LS_KEY = "repair_atlas_pins_v1";
+
+    const craftColors = {
+      Electronics: { outer: "rgba(10,12,16,.78)", inner: "rgba(255,255,255,.90)" },
+      Bicycle:     { outer: "rgba(10,12,16,.62)", inner: "rgba(255,255,255,.76)" },
+      Textile:     { outer: "rgba(255,255,255,.78)", inner: "rgba(10,12,16,.22)" },
+      Wood:        { outer: "rgba(10,12,16,.50)", inner: "rgba(255,255,255,.64)" },
+      Appliance:   { outer: "rgba(10,12,16,.70)", inner: "rgba(255,255,255,.72)" },
+      Other:       { outer: "rgba(10,12,16,.58)", inner: "rgba(255,255,255,.68)" },
+    };
+
+    let pins = loadPins();
+    let filter = "All";
+
+    function loadPins(){
+      try{
+        const raw = localStorage.getItem(LS_KEY);
+        if(!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      }catch(e){
+        return [];
+      }
+    }
+    function savePins(){ localStorage.setItem(LS_KEY, JSON.stringify(pins)); }
+
+    const pinsLayer = document.getElementById("pinsLayer");
+    const pinCount = document.getElementById("pinCount");
+
+    const mTotal = document.getElementById("mTotal");
+    const mCrafts = document.getElementById("mCrafts");
+    const mScore = document.getElementById("mScore");
+
+    const who = document.getElementById("who");
+    const email = document.getElementById("email");
+    const city = document.getElementById("city");
+    const craft = document.getElementById("craft");
+
+    const modal = document.getElementById("modal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalBody = document.getElementById("modalBody");
+
+    function render(){
+      const visible = pins.filter(p => filter === "All" ? true : p.craft === filter);
+      pinCount.textContent = `${visible.length} pins`;
+
+      pinsLayer.innerHTML = "";
+      visible.forEach((p) => {
+        const g = document.createElementNS("http://www.w3.org/2000/svg","g");
+        g.setAttribute("class","pin");
+        g.setAttribute("transform", `translate(${p.x},${p.y})`);
+        g.setAttribute("data-id", p.id);
+
+        const c = craftColors[p.craft] || craftColors.Other;
+
+        const outer = document.createElementNS("http://www.w3.org/2000/svg","circle");
+        outer.setAttribute("class","outer");
+        outer.setAttribute("cx","0");
+        outer.setAttribute("cy","0");
+        outer.setAttribute("r","10.5");
+        outer.setAttribute("fill", c.outer);
+        outer.setAttribute("stroke", "rgba(255,255,255,.25)");
+        outer.setAttribute("stroke-width", "1");
+
+        const inner = document.createElementNS("http://www.w3.org/2000/svg","circle");
+        inner.setAttribute("class","inner");
+        inner.setAttribute("cx","0");
+        inner.setAttribute("cy","0");
+        inner.setAttribute("r","4.5");
+        inner.setAttribute("fill", c.inner);
+
+        g.appendChild(outer);
+        g.appendChild(inner);
+
+        g.addEventListener("click", () => openPin(p.id));
+        pinsLayer.appendChild(g);
+      });
+
+      const craftSet = new Set(pins.map(p => p.craft));
+      mTotal.textContent = String(pins.length);
+      mCrafts.textContent = String(craftSet.size);
+
+      // Placeholder score (local pins)
+      const diversity = craftSet.size / 6;
+      const density = Math.min(1, pins.length / 18);
+      const score = (0.55 * density + 0.45 * diversity);
+      mScore.textContent = score.toFixed(2);
+
+      net.setNodes(pins);
+    }
+
+    function addPin(){
+      const name = (who.value || "").trim();
+      const place = (city.value || "").trim();
+      const c = craft.value;
+
+      const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + "_" + Math.random().toString(16).slice(2);
+      const x = 60 + Math.random() * 840;
+      const y = 70 + Math.random() * 240;
+
+      pins.unshift({
+        id,
+        name: name || "Local craftsperson",
+        email: (email.value || "").trim(),
+        city: place || "—",
+        craft: c,
+        x, y,
+        ts: new Date().toISOString()
+      });
+
+      savePins();
+      render();
+      openPin(id);
+    }
+
+    function seedPins(){
+      const samples = [
+        { name:"Phone & laptop repair", city:"Bangkok — Ratchathewi", craft:"Electronics" },
+        { name:"Bike tune-up corner", city:"Bangkok — Bang Rak", craft:"Bicycle" },
+        { name:"Tailor / alter studio", city:"Bangkok — Sampheng", craft:"Textile" },
+        { name:"Furniture restoration", city:"Bangkok — Songwat", craft:"Wood" },
+        { name:"Appliance diagnostics", city:"Bangkok — Makkasan", craft:"Appliance" }
+      ];
+
+      samples.forEach(s => {
+        pins.push({
+          id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + "_" + Math.random().toString(16).slice(2)),
+          ...s,
+          email:"",
+          x: 80 + Math.random() * 800,
+          y: 80 + Math.random() * 220,
+          ts: new Date().toISOString()
+        });
+      });
+
+      savePins();
+      render();
+    }
+
+    function clearPins(){
+      pins = [];
+      savePins();
+      render();
+    }
+
+    function exportPins(){
+      const blob = new Blob([JSON.stringify(pins, null, 2)], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "repair-atlas-pins.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function openModal(title, body){
+      modalTitle.textContent = title;
+      modalBody.textContent = body;
+      modal.classList.add("open");
+    }
+    function closeModal(){ modal.classList.remove("open"); }
+
+    function openPin(id){
+      const p = pins.find(x => x.id === id);
+      if(!p) return;
+      const line1 = `${p.name} • ${p.craft}`;
+      const line2 = `Location: ${p.city}`;
+      const line3 = p.email ? `Contact: ${p.email}` : `Contact: (not provided)`;
+      const line4 = `Timestamp: ${new Date(p.ts).toLocaleString()}`;
+
+      openModal(line1, `${line2}\n${line3}\n${line4}\n\nNext step: attach tools + repair scope, then compute access gaps by neighborhood.`);
+    }
+
+    document.querySelectorAll(".tab").forEach(t => {
+      t.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+        t.classList.add("active");
+        filter = t.dataset.filter;
+        render();
+      });
+    });
+
+    document.getElementById("pinBtn").addEventListener("click", addPin);
+    document.getElementById("seedBtn").addEventListener("click", seedPins);
+    document.getElementById("exportBtn").addEventListener("click", exportPins);
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      modalTitle.textContent = "Clear pins?";
+      modalBody.innerHTML = "This will remove all local pins stored in your browser for this prototype.<br><br><b>Click “Close” and then click “Clear pins” again to confirm.</b>";
+      modal.classList.add("open");
+      const once = () => { clearPins(); closeModal(); };
+      document.getElementById("clearBtn").addEventListener("click", once, { once:true });
+    });
+
+    const aboutText =
+      "Repair Atlas is a calm interface for a serious idea: maintenance is infrastructure.\n\n" +
+      "• Pin makers and repair nodes\n" +
+      "• Tag skills, tools, and accessibility\n" +
+      "• Compute coverage + gaps (time-to-repair, distance, affordability)\n" +
+      "• Co-design interventions (pop-up repair days, tool libraries, policy support)\n\n" +
+      "Below, the Map visualization loads real OSM pins + computes coverage using the selected community definition.";
+
+    document.getElementById("aboutBtn").addEventListener("click", () => openModal("Discover", aboutText));
+    document.getElementById("openAbout").addEventListener("click", () => openModal("Discover", aboutText));
+    document.getElementById("closeModal").addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => { if(e.target === modal) closeModal(); });
+    window.addEventListener("keydown", (e) => { if(e.key === "Escape") closeModal(); });
+
+    // Network canvas (kept)
+    const net = (() => {
+      const canvas = document.getElementById("netCanvas");
+      const ctx = canvas.getContext("2d");
+
+      let W=0,H=0;
+      let nodes = [];
+      let t=0;
+
+      function resize(){
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+        const rect = canvas.getBoundingClientRect();
+        W = Math.max(1, Math.floor(rect.width));
+        H = Math.max(1, Math.floor(rect.height));
+        canvas.width = Math.floor(W * dpr);
+        canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+      }
+
+      function setNodes(pins){
+        const anchors = 6;
+        const a = Array.from({length: anchors}).map((_,i)=>({
+          kind:"anchor",
+          x: (i+1)/(anchors+1)*W,
+          y: 28 + (i%2? 34: 58),
+          r: 2.2
+        }));
+
+        const makerNodes = pins.slice(0, 14).map(p => ({
+          kind:"maker",
+          x: (p.x/960)*W,
+          y: 78 + (p.y/360)*(H-92),
+          r: 2.4
+        }));
+
+        nodes = [...a, ...makerNodes];
+      }
+
+      function draw(){
+        t += 0.008;
+        ctx.clearRect(0,0,W,H);
+
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = "rgba(255,255,255,.10)";
+        ctx.fillRect(0,0,W,H);
+        ctx.globalAlpha = 1;
+
+        ctx.lineWidth = 1;
+        for(let i=0;i<nodes.length;i++){
+          for(let j=i+1;j<nodes.length;j++){
+            const A = nodes[i], B = nodes[j];
+            const dx = A.x - B.x, dy = A.y - B.y;
+            const d = Math.hypot(dx,dy);
+            const maxD = 155;
+            if(d < maxD){
+              const a = 1 - (d/maxD);
+              ctx.globalAlpha = 0.28 * a;
+              ctx.strokeStyle = "rgba(10,12,16,.65)";
+              ctx.beginPath();
+              ctx.moveTo(A.x, A.y);
+              ctx.lineTo(B.x, B.y);
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        nodes.forEach((n, idx) => {
+          const wobble = (n.kind === "maker" ? 0.8 : 0.35);
+          const x = n.x + Math.sin(t + idx*0.7) * wobble;
+          const y = n.y + Math.cos(t + idx*0.5) * wobble;
+
+          ctx.beginPath();
+          ctx.arc(x,y,n.r,0,Math.PI*2);
+          ctx.fillStyle = (n.kind === "anchor") ? "rgba(10,12,16,.75)" : "rgba(255,255,255,.85)";
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(x,y,n.r+2.2,0,Math.PI*2);
+          ctx.strokeStyle = "rgba(255,255,255,.20)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        });
+
+        requestAnimationFrame(draw);
+      }
+
+      window.addEventListener("resize", () => { resize(); setNodes(pins); });
+
+      resize();
+      setNodes(pins);
+      requestAnimationFrame(draw);
+
+      return { setNodes };
+    })();
+
+    render();
+
+    // ===========================
+    // PART B — MAPBOX REAL MAP (OSM → Mapbox)
+    // ===========================
+    const TOKEN_KEY = "repair_atlas_mapbox_token_v1";
+    const REAL_KEY  = "repair_atlas_real_osm_v1";
+    const MAX_PER_REGION = 300; // ~200–300 nodes per region
+
+    const mbTokenEl = document.getElementById("mbToken");
+    const applyTokenBtn = document.getElementById("applyTokenBtn");
+    const loadRealBtn = document.getElementById("loadRealBtn");
+    const useCachedBtn = document.getElementById("useCachedBtn");
+    const regionModeEl = document.getElementById("regionMode");
+    const connectModeEl = document.getElementById("connectMode");
+    const communityModeEl = document.getElementById("communityMode");
+    const radiusEl = document.getElementById("radiusKm");
+    const radiusLabel = document.getElementById("radiusLabel");
+    const realCountsEl = document.getElementById("realCounts");
+    const aiHintEl = document.getElementById("aiHint");
+
+    let map = null;
+    let mapReady = false;
+
+    let realFeatures = [];   // GeoJSON features
+    let selectedId = null;   // selected feature id
+    let lastPopup = null;
+
+    const BBOX = {
+      Bangkok: [13.55,100.35,13.95,100.85],
+      Massachusetts: [41.20,-73.60,42.90,-69.90],
+    };
+
+    const CAM = {
+      Bangkok: { center:[100.5018, 13.7563], zoom: 10.4 },
+      Massachusetts: { center:[-71.0589, 42.3601], zoom: 8.3 },
+      Both: { center:[-20, 30], zoom: 1.45 }
+    };
+
+    // Stable hash (for “social signals” mode)
+    function hashStr(s){
+      let h = 2166136261;
+      for(let i=0;i<s.length;i++){
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0);
+    }
+
+    function safeName(tags){
+      return (tags && (tags.name || tags["name:en"])) ? (tags.name || tags["name:en"]) : "Unnamed node";
+    }
+
+    function classifyOSM(tags){
+      const t = tags || {};
+      const amenity = (t.amenity || "").toLowerCase();
+      const shop = (t.shop || "").toLowerCase();
+      const craft = (t.craft || "").toLowerCase();
+
+      // community nodes
+      if(amenity === "community_centre" || amenity === "community_center" || amenity === "social_centre"){
+        return { role:"community", craft:"community" };
+      }
+
+      // maker nodes
+      if(amenity === "makerspace" || amenity === "workshop"){
+        return { role:"maker", craft:"makerspace" };
+      }
+
+      // craft nodes (often workshops/individual trades)
+      const craftSet = new Set(["tailor","carpenter","shoemaker","watchmaker","locksmith","electrician","plumber","welder","metal_construction","jeweller","boatbuilder","pottery","sawmill","painter"]);
+      if(craft && craftSet.has(craft)){
+        return { role:"maker", craft };
+      }
+
+      // repair shops (OSM varies; we prioritize explicit repair-like tags)
+      const repairShopSet = new Set(["repair","electronics_repair","computer_repair","shoe_repair","watch_repair","bicycle_repair","car_repair","motorcycle_repair"]);
+      if(shop && (repairShopSet.has(shop) || shop.includes("repair"))){
+        return { role:"repair_shop", craft: shop.replace(/_/g," ") || "repair" };
+      }
+
+      // fallback: shops that commonly include repair services (noisy but useful for coverage demo)
+      const commonServiceShops = new Set(["bicycle","electronics","computer","mobile_phone","shoe","tailor","furniture","appliance"]);
+      if(shop && commonServiceShops.has(shop)){
+        return { role:"repair_shop", craft: shop.replace(/_/g," ") };
+      }
+
+      return null;
+    }
+
+    function toFeature(el, region){
+      const tags = el.tags || {};
+      const c = classifyOSM(tags);
+      if(!c) return null;
+
+      let lon = null, lat = null;
+      if(typeof el.lon === "number" && typeof el.lat === "number"){
+        lon = el.lon; lat = el.lat;
+      }else if(el.center && typeof el.center.lon === "number" && typeof el.center.lat === "number"){
+        lon = el.center.lon; lat = el.center.lat;
+      }
+      if(lon == null || lat == null) return null;
+
+      const id = `${region}:${el.type}:${el.id}`;
+      const name = safeName(tags);
+      const addr = tags["addr:city"] || tags["addr:district"] || tags["addr:suburb"] || tags["addr:street"] || tags["addr:province"] || "";
+
+      // social signal bucket (synthetic but stable)
+      const socialBucket = (hashStr(id + "|" + (tags.name||"") + "|" + (tags.craft||"") + "|" + (tags.shop||"")) % 12) + 1;
+
+      return {
+        type: "Feature",
+        id,
+        geometry: { type:"Point", coordinates:[lon,lat] },
+        properties: {
+          id,
+          region,
+          role: c.role,              // maker | repair_shop | community
+          craft: c.craft,
+          name,
+          address_hint: addr,
+          social_bucket: socialBucket,
+          // keep some raw tags (small subset)
+          osm_amenity: tags.amenity || "",
+          osm_shop: tags.shop || "",
+          osm_craft: tags.craft || ""
+        }
+      };
+    }
+
+    function setRealCounts(){
+      const n = realFeatures.length;
+      const th = realFeatures.filter(f => f.properties.region==="Bangkok").length;
+      const ma = realFeatures.filter(f => f.properties.region==="Massachusetts").length;
+      realCountsEl.textContent = `${n} nodes • TH ${th} • MA ${ma}`;
+    }
+
+    function saveReal(){
+      try{ localStorage.setItem(REAL_KEY, JSON.stringify(realFeatures)); }catch(e){}
+    }
+    function loadReal(){
+      try{
+        const raw = localStorage.getItem(REAL_KEY);
+        if(!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      }catch(e){
+        return [];
+      }
+    }
+
+    async function overpassFetch(region){
+      const bb = BBOX[region];
+      const [sLat, sLon, nLat, nLon] = [bb[0],bb[1],bb[2],bb[3]];
+
+      // Query tuned for “repair culture” nodes
+      const query = `
+[out:json][timeout:35];
+(
+  nwr["amenity"~"makerspace|community_centre|community_center|social_centre"]( ${sLat},${sLon},${nLat},${nLon} );
+  nwr["craft"~"tailor|carpenter|shoemaker|watchmaker|locksmith|electrician|plumber|welder|metal_construction|jeweller|pottery|painter",i]( ${sLat},${sLon},${nLat},${nLon} );
+  nwr["shop"~"repair|electronics_repair|computer_repair|shoe_repair|watch_repair|bicycle_repair|car_repair|motorcycle_repair",i]( ${sLat},${sLon},${nLat},${nLon} );
+  nwr["shop"~"bicycle|electronics|computer|mobile_phone|shoe|tailor|furniture|appliance",i]( ${sLat},${sLon},${nLat},${nLon} );
+);
+out center tags;
+`.trim();
+
+      const body = "data=" + encodeURIComponent(query);
+
+      const resp = await fetch("https://overpass-api.de/api/interpreter", {
+        method:"POST",
+        headers:{ "Content-Type":"application/x-www-form-urlencoded; charset=UTF-8" },
+        body
+      });
+
+      if(!resp.ok) throw new Error("Overpass error: " + resp.status);
+      const data = await resp.json();
+      const els = Array.isArray(data.elements) ? data.elements : [];
+
+      const feats = [];
+      for(const el of els){
+        const f = toFeature(el, region);
+        if(f) feats.push(f);
+      }
+
+      // cap to MAX_PER_REGION (shuffle first for variety)
+      for(let i=feats.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [feats[i],feats[j]] = [feats[j],feats[i]];
+      }
+      return feats.slice(0, MAX_PER_REGION);
+    }
+
+    // Community assignment (“AI-tunable heuristics”)
+    function assignCommunityIds(mode, radiusKm){
+      // copy + assign properties.community_id
+      const pts = { type:"FeatureCollection", features: realFeatures.map(f => JSON.parse(JSON.stringify(f))) };
+
+      const byId = new Map();
+      pts.features.forEach(f => byId.set(f.properties.id, f));
+
+      if(mode === "district"){
+        // Approx admin: grid cell (no external boundary dataset)
+        pts.features.forEach(f => {
+          const [lon,lat] = f.geometry.coordinates;
+          const grid = 0.05; // ~5km-ish (varies with latitude)
+          const gx = Math.floor(lon / grid) * grid;
+          const gy = Math.floor(lat / grid) * grid;
+          f.properties.community_id = `${f.properties.region}:grid:${gy.toFixed(2)},${gx.toFixed(2)}`;
+        });
+      }
+
+      if(mode === "walk"){
+        // DBSCAN by walkability radius (km)
+        const clustered = turf.clustersDbscan(pts, radiusKm, { minPoints: 4 });
+        clustered.features.forEach(f => {
+          const c = f.properties.cluster;
+          f.properties.community_id = (c == null) ? `${f.properties.region}:solo:${f.properties.id}` : `${f.properties.region}:walk:${c}`;
+        });
+      }
+
+      if(mode === "specialize"){
+        // cluster separately per craft family using DBSCAN
+        const groups = new Map();
+        pts.features.forEach(f => {
+          const k = `${f.properties.region}:${f.properties.craft}:${f.properties.role}`;
+          if(!groups.has(k)) groups.set(k, []);
+          groups.get(k).push(f);
+        });
+
+        let clusterBase = 0;
+        for(const [k, arr] of groups.entries()){
+          const fc = { type:"FeatureCollection", features: arr };
+          const clustered = turf.clustersDbscan(fc, Math.max(1.5, radiusKm * 0.85), { minPoints: 3 });
+          const localMap = new Map(); // local cluster id → global id
+          clustered.features.forEach(f => {
+            const c = f.properties.cluster;
+            if(c == null){
+              f.properties.community_id = `${k}:solo:${f.properties.id}`;
+            }else{
+              if(!localMap.has(c)) localMap.set(c, clusterBase++);
+              f.properties.community_id = `${k}:spec:${localMap.get(c)}`;
+            }
+          });
+        }
+      }
+
+      if(mode === "social"){
+        // Synthetic social communities: by “event/tool bucket” + proximity
+        const groups = new Map();
+        pts.features.forEach(f => {
+          const b = f.properties.social_bucket;
+          const k = `${f.properties.region}:social:${b}`;
+          if(!groups.has(k)) groups.set(k, []);
+          groups.get(k).push(f);
+        });
+        let clusterBase = 0;
+        for(const [k, arr] of groups.entries()){
+          const fc = { type:"FeatureCollection", features: arr };
+          const clustered = turf.clustersDbscan(fc, Math.max(1.0, radiusKm * 0.75), { minPoints: 4 });
+          const localMap = new Map();
+          clustered.features.forEach(f => {
+            const c = f.properties.cluster;
+            if(c == null){
+              f.properties.community_id = `${k}:solo:${f.properties.id}`;
+            }else{
+              if(!localMap.has(c)) localMap.set(c, clusterBase++);
+              f.properties.community_id = `${k}:grp:${localMap.get(c)}`;
+            }
+          });
+        }
+      }
+
+      // push community_id back to realFeatures
+      const merged = pts.features.map(f => ({
+        ...f,
+        properties: { ...f.properties }
+      }));
+      const mapMerged = new Map(merged.map(f => [f.properties.id, f]));
+      realFeatures = realFeatures.map(f => {
+        const m = mapMerged.get(f.properties.id);
+        return m ? m : f;
+      });
+    }
+
+    function computeCoverage(radiusKm, connectMode){
+      const makers = realFeatures.filter(f => f.properties.role === "maker");
+      const shops  = realFeatures.filter(f => f.properties.role === "repair_shop");
+
+      if(makers.length === 0 || shops.length === 0){
+        return { coverage:0, score:0, communities:0, coveredMakers:0, makers:makers.length };
+      }
+
+      // group makers by community for fairness
+      const groups = new Map(); // community_id -> {total, covered}
+      let covered = 0;
+
+      for(const m of makers){
+        const mPt = turf.point(m.geometry.coordinates);
+        let best = Infinity;
+        for(const s of shops){
+          const d = turf.distance(mPt, turf.point(s.geometry.coordinates), {units:"kilometers"});
+          if(d < best) best = d;
+        }
+        const ok = (connectMode === "nearest")
+          ? (best <= radiusKm) // nearest must be within radius to count as “covered”
+          : (best <= radiusKm); // within radius is same coverage test; edges differ on selection
+
+        if(ok) covered++;
+
+        const cid = m.properties.community_id || `${m.properties.region}:unknown`;
+        if(!groups.has(cid)) groups.set(cid, {total:0, covered:0});
+        groups.get(cid).total++;
+        if(ok) groups.get(cid).covered++;
+      }
+
+      const coverage = covered / makers.length;
+
+      // fairness penalty: std dev of group coverage (ignore tiny groups)
+      const ratios = [];
+      for(const g of groups.values()){
+        if(g.total >= 3) ratios.push(g.covered / g.total);
+      }
+      const mean = ratios.length ? (ratios.reduce((a,b)=>a+b,0)/ratios.length) : coverage;
+      const variance = ratios.length ? (ratios.reduce((a,r)=>a + (r-mean)*(r-mean),0)/ratios.length) : 0;
+      const std = Math.sqrt(variance);
+
+      // score = coverage minus penalty (clamped)
+      const score = Math.max(0, Math.min(1, coverage - (0.25 * std)));
+
+      return { coverage, score, communities: groups.size, coveredMakers: covered, makers: makers.length };
+    }
+
+    // Mapbox init
+    function initMapbox(token){
+      if(map || !token) return;
+
+      mapboxgl.accessToken = token;
+      map = new mapboxgl.Map({
+        container: "mbMap",
+        style: "mapbox://styles/mapbox/light-v11",
+        center: CAM.Both.center,
+        zoom: CAM.Both.zoom
+      });
+
+      map.addControl(new mapboxgl.NavigationControl({ showCompass:false }), "top-right");
+
+      map.on("load", () => {
+        mapReady = true;
+
+        // sources for points by role (so specialization mode can filter cleanly if you want later)
+        rebuildMapSources();
+
+        // edges source (draw only for selected)
+        map.addSource("edges", {
+          type:"geojson",
+          data: { type:"FeatureCollection", features:[] }
+        });
+        map.addLayer({
+          id:"edges-line",
+          type:"line",
+          source:"edges",
+          paint:{
+            "line-color":"rgba(10,12,16,.75)",
+            "line-width":2.2,
+            "line-opacity":0.55
+          }
+        });
+
+        // click empty map to clear selection
+        map.on("click", (e) => {
+          const features = map.queryRenderedFeatures(e.point, { layers: ["maker-unclustered","shop-unclustered","comm-unclustered"] });
+          if(!features.length){
+            clearSelection();
+          }
+        });
+
+        applyRegionCamera();
+        refreshMetricsAndHint();
+      });
+    }
+
+    function rebuildMapSources(){
+      if(!mapReady) return;
+
+      // remove old layers/sources safely
+      const removeIfExists = (id, isLayer=true) => {
+        try{
+          if(isLayer && map.getLayer(id)) map.removeLayer(id);
+          if(!isLayer && map.getSource(id)) map.removeSource(id);
+        }catch(e){}
+      };
+
+      // remove layers
+      ["maker-clusters","maker-cluster-count","maker-unclustered",
+       "shop-clusters","shop-cluster-count","shop-unclustered",
+       "comm-clusters","comm-cluster-count","comm-unclustered"].forEach(id => removeIfExists(id,true));
+      // remove sources
+      ["makers","shops","comms"].forEach(id => removeIfExists(id,false));
+
+      const radiusKm = parseFloat(radiusEl.value || "3");
+      const mode = communityModeEl.value;
+
+      // cluster radius in pixels ~ km at current view (fallback if map not ready)
+      const zoom = map.getZoom ? map.getZoom() : 10;
+      const lat = map.getCenter ? map.getCenter().lat : 0;
+      const metersPerPixel = 156543.03392 * Math.cos(lat*Math.PI/180) / Math.pow(2, zoom);
+      const clusterRadiusPx = Math.max(18, Math.min(90, Math.round((radiusKm*1000)/metersPerPixel)));
+
+      // For district-like mode, make cluster a bit “wider”
+      const clusterRadius = (mode === "district") ? Math.min(110, clusterRadiusPx + 25)
+                        : (mode === "social") ? Math.min(110, clusterRadiusPx + 15)
+                        : clusterRadiusPx;
+
+      const makers = { type:"FeatureCollection", features: realFeatures.filter(f => f.properties.role==="maker") };
+      const shops  = { type:"FeatureCollection", features: realFeatures.filter(f => f.properties.role==="repair_shop") };
+      const comms  = { type:"FeatureCollection", features: realFeatures.filter(f => f.properties.role==="community") };
+
+      map.addSource("makers", { type:"geojson", data: makers, cluster:true, clusterRadius, clusterMaxZoom: 14 });
+      map.addSource("shops",  { type:"geojson", data: shops,  cluster:true, clusterRadius, clusterMaxZoom: 14 });
+      map.addSource("comms",  { type:"geojson", data: comms,  cluster:true, clusterRadius, clusterMaxZoom: 14 });
+
+      // helper to add cluster layers
+      function addClusterLayers(source, prefix, fill, stroke){
+        map.addLayer({
+          id:`${prefix}-clusters`,
+          type:"circle",
+          source,
+          filter:["has","point_count"],
+          paint:{
+            "circle-color": fill,
+            "circle-stroke-color": stroke,
+            "circle-stroke-width": 1,
+            "circle-radius":[
+              "step",
+              ["get","point_count"],
+              14, 20,
+              18, 50,
+              24, 120,
+              30
+            ],
+            "circle-opacity": 0.78
+          }
+        });
+
+        map.addLayer({
+          id:`${prefix}-cluster-count`,
+          type:"symbol",
+          source,
+          filter:["has","point_count"],
+          layout:{
+            "text-field":["to-string", ["get","point_count"]],
+            "text-size": 12,
+            "text-font":["DIN Offc Pro Medium","Arial Unicode MS Bold"]
+          },
+          paint:{
+            "text-color":"rgba(10,12,16,.90)"
+          }
+        });
+      }
+
+      addClusterLayers("makers", "maker", "rgba(255,255,255,.90)", "rgba(10,12,16,.25)");
+      addClusterLayers("shops",  "shop",  "rgba(10,12,16,.82)", "rgba(255,255,255,.25)");
+      addClusterLayers("comms",  "comm",  "rgba(255,255,255,.60)", "rgba(10,12,16,.18)");
+
+      // unclustered circles
+      map.addLayer({
+        id:"maker-unclustered",
+        type:"circle",
+        source:"makers",
+        filter:["!has","point_count"],
+        paint:{
+          "circle-color":"rgba(255,255,255,.92)",
+          "circle-stroke-color":"rgba(10,12,16,.35)",
+          "circle-stroke-width":1,
+          "circle-radius":6.5
+        }
+      });
+
+      map.addLayer({
+        id:"shop-unclustered",
+        type:"circle",
+        source:"shops",
+        filter:["!has","point_count"],
+        paint:{
+          "circle-color":"rgba(10,12,16,.86)",
+          "circle-stroke-color":"rgba(255,255,255,.22)",
+          "circle-stroke-width":1,
+          "circle-radius":6.0
+        }
+      });
+
+      map.addLayer({
+        id:"comm-unclustered",
+        type:"circle",
+        source:"comms",
+        filter:["!has","point_count"],
+        paint:{
+          "circle-color":"rgba(255,255,255,.62)",
+          "circle-stroke-color":"rgba(10,12,16,.22)",
+          "circle-stroke-width":1,
+          "circle-radius":7.2
+        }
+      });
+
+      // cluster click zoom
+      function wireClusterClick(layerId, sourceId){
+        map.on("click", layerId, (e) => {
+          const features = map.queryRenderedFeatures(e.point, { layers:[layerId] });
+          if(!features.length) return;
+          const clusterId = features[0].properties.cluster_id;
+          map.getSource(sourceId).getClusterExpansionZoom(clusterId, (err, zoom) => {
+            if(err) return;
+            map.easeTo({ center: features[0].geometry.coordinates, zoom });
+          });
+        });
+        map.on("mouseenter", layerId, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layerId, () => { map.getCanvas().style.cursor = ""; });
+      }
+      wireClusterClick("maker-clusters","makers");
+      wireClusterClick("shop-clusters","shops");
+      wireClusterClick("comm-clusters","comms");
+
+      // unclustered click -> selection + edges
+      function wirePointClick(layerId){
+        map.on("click", layerId, (e) => {
+          const f = e.features && e.features[0];
+          if(!f) return;
+          const id = f.id || f.properties.id;
+          selectById(id);
+        });
+        map.on("mouseenter", layerId, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layerId, () => { map.getCanvas().style.cursor = ""; });
+      }
+      wirePointClick("maker-unclustered");
+      wirePointClick("shop-unclustered");
+      wirePointClick("comm-unclustered");
+
+      // update data if existing
+      if(map.getSource("makers")) map.getSource("makers").setData(makers);
+      if(map.getSource("shops"))  map.getSource("shops").setData(shops);
+      if(map.getSource("comms"))  map.getSource("comms").setData(comms);
+    }
+
+    function setEdges(features){
+      if(!mapReady) return;
+      const src = map.getSource("edges");
+      if(!src) return;
+      src.setData({ type:"FeatureCollection", features });
+    }
+
+    function clearSelection(){
+      selectedId = null;
+      if(lastPopup){ try{ lastPopup.remove(); }catch(e){} }
+      lastPopup = null;
+      setEdges([]);
+      refreshMetricsAndHint();
+    }
+
+    function selectById(id){
+      const f = realFeatures.find(x => x.properties.id === id || x.id === id);
+      if(!f) return;
+
+      selectedId = f.properties.id;
+
+      const radiusKm = parseFloat(radiusEl.value || "3");
+      const connectMode = connectModeEl.value;
+
+      // Build edges only for selected (to keep it clean)
+      const edges = buildEdgesForSelected(f, radiusKm, connectMode);
+      setEdges(edges);
+
+      // popup
+      if(lastPopup){ try{ lastPopup.remove(); }catch(e){} }
+      const [lon,lat] = f.geometry.coordinates;
+      const lines = [];
+      lines.push(`<div style="font-weight:700; letter-spacing:-.2px">${escapeHtml(f.properties.name)}</div>`);
+      lines.push(`<div style="opacity:.75; font-size:12px; margin-top:4px">${escapeHtml(f.properties.region)} • ${escapeHtml(f.properties.role)} • ${escapeHtml(f.properties.craft)}</div>`);
+      lines.push(`<div style="opacity:.72; font-size:12px; margin-top:6px">Community: <span style="font-family:var(--mono)">${escapeHtml(f.properties.community_id || "—")}</span></div>`);
+      lines.push(`<div style="opacity:.72; font-size:12px; margin-top:6px">Edges: ${edges.length} (selected only)</div>`);
+
+      lastPopup = new mapboxgl.Popup({ closeButton:true, closeOnClick:false, maxWidth:"360px" })
+        .setLngLat([lon,lat])
+        .setHTML(`<div style="padding:6px 6px 4px">${lines.join("")}</div>`)
+        .addTo(map);
+
+      refreshMetricsAndHint();
+    }
+
+    function buildEdgesForSelected(f, radiusKm, connectMode){
+      const role = f.properties.role;
+      const pt = turf.point(f.geometry.coordinates);
+
+      const makers = realFeatures.filter(x => x.properties.role === "maker");
+      const shops  = realFeatures.filter(x => x.properties.role === "repair_shop");
+      const comms  = realFeatures.filter(x => x.properties.role === "community");
+
+      let targets = [];
+
+      if(role === "maker"){
+        targets = shops;
+      }else if(role === "repair_shop"){
+        targets = makers;
+      }else{
+        // community node connects to both types (within radius)
+        targets = makers.concat(shops);
+      }
+
+      // compute distances
+      const scored = targets.map(t => {
+        const d = turf.distance(pt, turf.point(t.geometry.coordinates), {units:"kilometers"});
+        return { t, d };
+      }).sort((a,b)=>a.d-b.d);
+
+      const within = scored.filter(x => x.d <= radiusKm);
+
+      let chosen = [];
+      if(connectMode === "nearest"){
+        chosen = scored.slice(0, Math.min(8, scored.length)); // show a few nearest
+      }else{
+        chosen = within.slice(0, 20); // cap edges for readability
+      }
+
+      // if maker selected: ensure at least 1 edge if any exists (nearest)
+      if(role === "maker" && chosen.length === 0 && scored.length){
+        chosen = scored.slice(0, 1);
+      }
+
+      // build line features
+      const lines = chosen.map(x => ({
+        type:"Feature",
+        geometry:{
+          type:"LineString",
+          coordinates:[ f.geometry.coordinates, x.t.geometry.coordinates ]
+        },
+        properties:{
+          from: f.properties.id,
+          to: x.t.properties.id,
+          d_km: x.d
+        }
+      }));
+
+      return lines;
+    }
+
+    function refreshMetricsAndHint(){
+      const radiusKm = parseFloat(radiusEl.value || "3");
+      const connectMode = connectModeEl.value;
+      const mode = communityModeEl.value;
+
+      // local pins metrics already shown; here we show real coverage hint on side
+      if(realFeatures.length === 0){
+        aiHintEl.textContent = "Load real pins (OSM) below, then compute coverage by radius + community definition. Click a node to draw edges (selected only).";
+        return;
+      }
+
+      const result = computeCoverage(radiusKm, connectMode);
+      const score100 = (result.score * 100);
+
+      const communityName =
+        mode === "district" ? "Administrative grid" :
+        mode === "walk" ? "Walkability DBSCAN" :
+        mode === "specialize" ? "Specialization clusters" : "Social signals";
+
+      const covPct = (result.coverage * 100).toFixed(1);
+      aiHintEl.textContent =
+        `Real-map coverage (makers → shops): ${result.coveredMakers}/${result.makers} makers covered (${covPct}%) within ${radiusKm.toFixed(1)} km. ` +
+        `Community mode: ${communityName}. Score (coverage - fairness penalty): ${score100.toFixed(1)}/100. ` +
+        `Tip: click a node to draw edges only for the selected point.`;
+    }
+
+    function escapeHtml(s){
+      return String(s || "").replace(/[&<>"']/g, (c)=>({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+      }[c]));
+    }
+
+    function applyRegionCamera(){
+      if(!mapReady) return;
+      const r = regionModeEl.value;
+      const cam = CAM[r] || CAM.Both;
+      map.easeTo({ center: cam.center, zoom: cam.zoom, duration: 650 });
+    }
+
+    function updateMapData(){
+      if(!mapReady) return;
+
+      // Update sources data
+      const makers = { type:"FeatureCollection", features: realFeatures.filter(f => f.properties.role==="maker") };
+      const shops  = { type:"FeatureCollection", features: realFeatures.filter(f => f.properties.role==="repair_shop") };
+      const comms  = { type:"FeatureCollection", features: realFeatures.filter(f => f.properties.role==="community") };
+
+      try{ map.getSource("makers").setData(makers); }catch(e){}
+      try{ map.getSource("shops").setData(shops); }catch(e){}
+      try{ map.getSource("comms").setData(comms); }catch(e){}
+
+      setRealCounts();
+      refreshMetricsAndHint();
+    }
+
+    async function loadRealFromOSM(){
+      try{
+        openModal("Loading real pins…", "Fetching OpenStreetMap data via Overpass API.\n\nBangkok + Massachusetts\nCap: ~200–300 nodes per region.\n\nIf it fails: try again (Overpass can be rate-limited).");
+        const th = await overpassFetch("Bangkok");
+        const ma = await overpassFetch("Massachusetts");
+        realFeatures = [...th, ...ma];
+
+        const radiusKm = parseFloat(radiusEl.value || "3");
+        assignCommunityIds(communityModeEl.value, radiusKm);
+
+        saveReal();
+        setRealCounts();
+
+        if(mapReady){
+          rebuildMapSources();
+          updateMapData();
+          applyRegionCamera();
+        }
+
+        closeModal();
+        openModal("Loaded real pins", `Loaded ${realFeatures.length} nodes.\n\nNow click a node on the map to draw edges (selected only) and update coverage score.\n\nNote: OSM data varies in completeness by neighborhood.`);
+      }catch(e){
+        closeModal();
+        openModal("Load failed", "Could not fetch from Overpass.\n\nTry again in 30–60 seconds, or use “Use cached”.\n\nDetails: " + (e && e.message ? e.message : String(e)));
+      }
+    }
+
+    function useCached(){
+      const cached = loadReal();
+      if(!cached.length){
+        openModal("No cache found", "There is no cached OSM pull in this browser yet.\n\nClick “Load real pins (OSM)” first.");
+        return;
+      }
+      realFeatures = cached;
+
+      const radiusKm = parseFloat(radiusEl.value || "3");
+      assignCommunityIds(communityModeEl.value, radiusKm);
+
+      setRealCounts();
+      if(mapReady){
+        rebuildMapSources();
+        updateMapData();
+        applyRegionCamera();
+      }
+
+      openModal("Using cached data", `Loaded ${realFeatures.length} cached nodes.\n\nClick a node to draw edges (selected only).`);
+    }
+
+    function refreshCommunity(){
+      const radiusKm = parseFloat(radiusEl.value || "3");
+      assignCommunityIds(communityModeEl.value, radiusKm);
+      if(mapReady){
+        rebuildMapSources();
+        updateMapData();
+      }
+      // keep selection edges consistent
+      if(selectedId) selectById(selectedId);
+    }
+
+    // UI wiring
+    radiusEl.addEventListener("input", () => {
+      const v = parseFloat(radiusEl.value || "3");
+      radiusLabel.textContent = v.toFixed(1) + " km";
+    });
+    radiusEl.addEventListener("change", () => {
+      // radius affects: clustering + coverage + selection edges
+      if(mapReady) rebuildMapSources();
+      refreshCommunity();
+    });
+
+    connectModeEl.addEventListener("change", () => {
+      if(selectedId) selectById(selectedId);
+      refreshMetricsAndHint();
+    });
+
+    communityModeEl.addEventListener("change", () => {
+      refreshCommunity();
+    });
+
+    regionModeEl.addEventListener("change", applyRegionCamera);
+
+    applyTokenBtn.addEventListener("click", () => {
+      const token = (mbTokenEl.value || "").trim();
+      if(!token){
+        openModal("Mapbox token required", "Paste your Mapbox access token first.\n\nIt will be stored in this browser (localStorage).");
+        return;
+      }
+      localStorage.setItem(TOKEN_KEY, token);
+      initMapbox(token);
+      closeModal();
+    });
+
+    loadRealBtn.addEventListener("click", () => {
+      if(!map){
+        openModal("Start Mapbox first", "Paste your Mapbox access token and click “Start Mapbox” before loading real pins.");
+        return;
+      }
+      loadRealFromOSM();
+    });
+
+    useCachedBtn.addEventListener("click", () => {
+      if(!map){
+        openModal("Start Mapbox first", "Paste your Mapbox access token and click “Start Mapbox” before using cached pins.");
+        return;
+      }
+      useCached();
+    });
+
+    // Boot: restore token (optional)
+    (function boot(){
+      const savedToken = localStorage.getItem(TOKEN_KEY) || "";
+      if(savedToken){
+        mbTokenEl.value = savedToken;
+        // do not auto-init (user-controlled), but you can uncomment:
+        // initMapbox(savedToken);
+      }
+      radiusLabel.textContent = (parseFloat(radiusEl.value||"3")).toFixed(1) + " km";
+
+      // Restore cached real data counts (without map)
+      const cached = loadReal();
+      if(cached.length){
+        realFeatures = cached;
+        setRealCounts();
+      }else{
+        realCountsEl.textContent = "0 nodes";
+      }
+    })();
+  </script>
+</body>
+</html>
